@@ -24,25 +24,27 @@ const taskEngineModeEl = document.getElementById('taskEngineMode');
 
 let walletAddress = null;
 let identityMode = null;
-let currentTaskId = null;
 let pollInterval = null;
 let lastSeenStatus = null;
 
+const METAMASK_DOWNLOAD_URL = 'https://metamask.io/download/';
+
 const STATUS_MAP = {
-  order_created: { text: 'Заявка создана', type: 'info' },
-  dispatched: { text: 'Отправлено в demo-сеть', type: 'info' },
-  worker_accepted: { text: 'Worker принял задачу', type: 'success' },
-  inference_running: { text: 'Inference выполняется', type: 'warning' },
-  result_received: { text: 'Результат получен', type: 'success' },
-  proof_verified: { text: 'Proof подтвержден', type: 'success' },
-  reward_minted: { text: 'Награда начислена', type: 'success' },
-  reward_skipped: { text: 'Награда пропущена', type: 'warning' },
-  completed: { text: 'Цепочка завершена', type: 'info' },
-  failed: { text: 'Выполнение провалено', type: 'error' }
+  order_created: { text: 'Order created', type: 'info' },
+  dispatched: { text: 'Sent into the grid', type: 'info' },
+  worker_accepted: { text: 'Worker accepted the task', type: 'success' },
+  inference_running: { text: 'Inference is running', type: 'warning' },
+  result_received: { text: 'Result returned', type: 'success' },
+  proof_verified: { text: 'Proof verified', type: 'success' },
+  reward_minted: { text: 'Dynamic reward minted', type: 'success' },
+  reward_skipped: { text: 'Reward skipped', type: 'warning' },
+  completed: { text: 'Sequence completed', type: 'info' },
+  failed: { text: 'Execution failed', type: 'error' }
 };
 
 document.addEventListener('DOMContentLoaded', () => {
   initEventListeners();
+  bindWalletEvents();
   resetTaskTelemetry();
   refreshDashboard();
   checkWalletConnection();
@@ -80,6 +82,29 @@ function initEventListeners() {
   });
 }
 
+function bindWalletEvents() {
+  if (typeof window.ethereum === 'undefined') {
+    return;
+  }
+
+  window.ethereum.on('accountsChanged', accounts => {
+    if (!accounts.length) {
+      if (identityMode === 'wallet') {
+        clearIdentity();
+        addLogEntry('warning', 'Wallet disconnected. Pick Demo ID or reconnect MetaMask.');
+      }
+      return;
+    }
+
+    setIdentity(accounts[0], 'wallet', true);
+    addLogEntry('system', `Wallet switched to ${shortenAddress(accounts[0])}`);
+  });
+
+  window.ethereum.on('chainChanged', chainId => {
+    addLogEntry('detail', `Network changed: ${chainId}`);
+  });
+}
+
 async function checkWalletConnection() {
   if (typeof window.ethereum === 'undefined') {
     updateIdentityState();
@@ -101,25 +126,30 @@ async function checkWalletConnection() {
 
 async function connectWallet() {
   if (typeof window.ethereum === 'undefined') {
-    addLogEntry('error', 'MetaMask не найден. Для показа можно включить Demo ID.');
+    addLogEntry('warning', 'MetaMask was not detected. Opening the install page.');
+    window.open(METAMASK_DOWNLOAD_URL, '_blank', 'noopener,noreferrer');
     updateIdentityState();
     return;
   }
 
   try {
-    addLogEntry('info', 'Запрашиваю подключение MetaMask...');
+    addLogEntry('info', 'Requesting MetaMask connection...');
     const accounts = await window.ethereum.request({ method: 'eth_requestAccounts' });
+
+    if (!accounts.length) {
+      throw new Error('No wallet account was returned by MetaMask.');
+    }
+
     setIdentity(accounts[0], 'wallet');
-    addLogEntry('success', 'MetaMask подключен.');
+    addLogEntry('success', 'MetaMask connected.');
   } catch (error) {
-    addLogEntry('error', 'Подключение кошелька отклонено.');
+    addLogEntry('error', error.message || 'MetaMask connection was rejected.');
   }
 }
 
 function activateDemoIdentity() {
-  const demoAddress = 'demo_operator.local';
-  setIdentity(demoAddress, 'demo');
-  addLogEntry('info', 'Активирован Demo ID. Реальная подпись не требуется.');
+  setIdentity('demo_operator.local', 'demo');
+  addLogEntry('info', 'Demo identity is active. No wallet signature is required.');
 }
 
 function setIdentity(address, mode, silent = false) {
@@ -130,48 +160,57 @@ function setIdentity(address, mode, silent = false) {
     connectWalletBtn.textContent = shortenAddress(address);
     connectWalletBtn.classList.add('is-active');
     demoModeBtn.classList.remove('is-active');
+    demoModeBtn.textContent = 'Use demo identity';
   } else {
-    connectWalletBtn.textContent = 'Подключить MetaMask';
+    connectWalletBtn.textContent = walletAvailable() ? 'Connect MetaMask' : 'Install MetaMask';
     connectWalletBtn.classList.remove('is-active');
-    demoModeBtn.textContent = 'Demo ID активен';
+    demoModeBtn.textContent = 'Demo identity active';
     demoModeBtn.classList.add('is-active');
   }
 
   updateIdentityState();
   if (!silent) {
-    addLogEntry('system', `Identity: ${mode === 'wallet' ? address : 'demo_operator.local'}`);
+    addLogEntry('system', `Identity mode: ${mode === 'wallet' ? address : 'demo_operator.local'}`);
   }
+}
+
+function clearIdentity() {
+  walletAddress = null;
+  identityMode = null;
+  updateIdentityState();
 }
 
 function updateIdentityState() {
   const identityReady = Boolean(identityMode);
-
   runBtn.disabled = !identityReady;
+
   if (!identityReady) {
-    connectWalletBtn.textContent = 'Подключить MetaMask';
+    connectWalletBtn.textContent = walletAvailable() ? 'Connect MetaMask' : 'Install MetaMask';
     connectWalletBtn.classList.remove('is-active');
-    demoModeBtn.textContent = 'Активировать Demo ID';
+    demoModeBtn.textContent = 'Activate demo identity';
     demoModeBtn.classList.remove('is-active');
-    walletStatusEl.textContent = 'Не активирована';
-    walletHintEl.textContent = 'Подключи MetaMask или запусти Demo ID для безопасной презентации.';
+    walletStatusEl.textContent = walletAvailable() ? 'No active wallet' : 'MetaMask missing';
+    walletHintEl.textContent = walletAvailable()
+      ? 'Connect MetaMask or use the built-in demo identity for a presentation-safe flow.'
+      : 'MetaMask is not installed in this browser. The button now opens the install page.';
     return;
   }
 
   if (identityMode === 'wallet') {
-    demoModeBtn.textContent = 'Активировать Demo ID';
+    demoModeBtn.textContent = 'Use demo identity';
     demoModeBtn.classList.remove('is-active');
     walletStatusEl.textContent = 'MetaMask connected';
-    walletHintEl.textContent = `Активный адрес: ${shortenAddress(walletAddress)}`;
+    walletHintEl.textContent = `Active address: ${shortenAddress(walletAddress)}`;
     return;
   }
 
-  walletStatusEl.textContent = 'Demo ID active';
-  walletHintEl.textContent = 'Сценарий презентации работает без MetaMask и без блокирующих pop-up.';
+  walletStatusEl.textContent = 'Demo identity active';
+  walletHintEl.textContent = 'Presentation mode is enabled. The flow runs without wallet popups.';
 }
 
 async function signMessage(message) {
   if (!walletAddress || !identityMode) {
-    throw new Error('Identity is not active');
+    throw new Error('Identity is not active.');
   }
 
   if (identityMode === 'demo') {
@@ -179,7 +218,7 @@ async function signMessage(message) {
     return `demo-signature-${Date.now()}`;
   }
 
-  addLogEntry('info', 'Ожидается подпись в MetaMask...');
+  addLogEntry('info', 'Waiting for a MetaMask signature...');
   return window.ethereum.request({
     method: 'personal_sign',
     params: [message, walletAddress]
@@ -189,17 +228,17 @@ async function signMessage(message) {
 async function submitInference() {
   const prompt = promptInput.value.trim();
   if (!prompt) {
-    addLogEntry('error', 'Prompt не должен быть пустым.');
+    addLogEntry('error', 'Prompt cannot be empty.');
     return;
   }
 
   if (!identityMode) {
-    addLogEntry('error', 'Сначала активируй MetaMask или Demo ID.');
+    addLogEntry('error', 'Activate MetaMask or the demo identity first.');
     return;
   }
 
   runBtn.disabled = true;
-  runBtn.textContent = 'Подготовка подписи...';
+  runBtn.textContent = 'Authorizing request...';
   resultSection.classList.add('hidden');
   resultText.textContent = '';
   proofBadge.classList.add('hidden');
@@ -216,8 +255,8 @@ async function submitInference() {
     const message = `Authorize Inference Task\nPreview: ${prompt.slice(0, 40)}\nTimestamp: ${timestamp}`;
     await signMessage(message);
 
-    addLogEntry('success', identityMode === 'demo' ? 'Demo ID подтвержден.' : 'Подпись получена.');
-    runBtn.textContent = 'Задача выполняется...';
+    addLogEntry('success', identityMode === 'demo' ? 'Demo identity confirmed.' : 'Wallet signature confirmed.');
+    runBtn.textContent = 'Running sequence...';
 
     const response = await fetch('/api/infer', {
       method: 'POST',
@@ -227,14 +266,13 @@ async function submitInference() {
 
     const data = await response.json();
     if (!response.ok) {
-      throw new Error(data.error || 'Не удалось запустить inference-задачу.');
+      throw new Error(data.error || 'Failed to start the inference task.');
     }
 
-    currentTaskId = data.taskId;
     addLogEntry('system', `Task ID: ${data.taskId}`);
     startPolling(data.taskId);
   } catch (error) {
-    addLogEntry('error', error.message);
+    addLogEntry('error', error.message || 'The task could not be started.');
     resetButton();
   }
 }
@@ -246,7 +284,7 @@ function startPolling(taskId) {
       const task = await response.json();
 
       if (!response.ok) {
-        throw new Error(task.error || 'Не удалось получить статус задачи.');
+        throw new Error(task.error || 'Failed to fetch task status.');
       }
 
       updateTelemetry(task);
@@ -260,9 +298,11 @@ function startPolling(taskId) {
         clearInterval(pollInterval);
         pollInterval = null;
         resetButton();
+
         if (task.result) {
           showResult(task);
         }
+
         refreshDashboard();
       }
     } catch (error) {
@@ -294,15 +334,19 @@ function updateStatusLog(task) {
   addLogEntry(config.type, config.text);
 
   if (task.workerId && task.status === 'worker_accepted') {
-    addLogEntry('detail', `Назначен узел: ${task.workerId}`);
+    addLogEntry('detail', `Assigned worker: ${task.workerId}`);
   }
 
   if (task.judgment?.score && task.status === 'result_received') {
-    addLogEntry('detail', `Оценка результата: ${task.judgment.score}/10`);
+    addLogEntry('detail', `Quality score: ${task.judgment.score}/10`);
+  }
+
+  if (task.tx?.reward && task.status === 'reward_minted') {
+    addLogEntry('success', `Reward minted: +${task.tx.reward} LMR`);
   }
 
   if (task.status === 'reward_skipped' && task.reason) {
-    addLogEntry('warning', `Причина пропуска награды: ${task.reason}`);
+    addLogEntry('warning', `Reward skipped: ${task.reason}`);
   }
 
   if (task.status === 'failed' && task.error) {
@@ -315,7 +359,7 @@ function showResult(task) {
   resultSection.classList.remove('hidden');
 
   if (task.proof) {
-    proofBadge.textContent = `Proof: ${task.proof.slice(0, 16)}...`;
+    proofBadge.textContent = `Proof ${task.proof.slice(0, 16)}...`;
     proofBadge.classList.remove('hidden');
   }
 }
@@ -340,11 +384,11 @@ function addLogEntry(type, message) {
 
 function resetButton() {
   runBtn.disabled = !identityMode;
-  runBtn.textContent = 'Запустить demo sequence';
+  runBtn.textContent = 'Run live inference';
 }
 
 function resetTaskTelemetry() {
-  latestStatusEl.textContent = 'ожидание';
+  latestStatusEl.textContent = 'standby';
   latestStatusEl.dataset.type = 'info';
   workerIdValueEl.textContent = 'not assigned';
   qualityScoreEl.textContent = 'pending';
@@ -361,14 +405,14 @@ async function updateStats() {
     const response = await fetch('/api/stats');
     const stats = await response.json();
     if (!response.ok) {
-      throw new Error('Не удалось загрузить stats.');
+      throw new Error('Failed to load stats.');
     }
 
     totalTasksEl.textContent = stats.rewardedTasks ?? 0;
     activeTasksEl.textContent = stats.activeTasks ?? 0;
     uniqueWorkersEl.textContent = stats.uniqueWorkers ?? 0;
     balanceEl.textContent = stats.totalRewards ?? 0;
-    engineModeEl.textContent = `Engine: ${formatEngineMode(stats.engineMode)}`;
+    engineModeEl.textContent = `Engine ${formatEngineMode(stats.engineMode)}`;
   } catch (error) {
     console.error(error);
   }
@@ -379,11 +423,11 @@ async function updateTransactions() {
     const response = await fetch('/api/txs');
     const data = await response.json();
     if (!response.ok) {
-      throw new Error('Не удалось загрузить ledger.');
+      throw new Error('Failed to load ledger.');
     }
 
     if (!data.transactions.length) {
-      txsContainer.innerHTML = '<div class="tx-empty">Пока нет зафиксированных reward-транзакций.</div>';
+      txsContainer.innerHTML = '<div class="tx-empty">No reward transactions have been minted yet.</div>';
       return;
     }
 
@@ -412,6 +456,10 @@ function formatEngineMode(mode) {
   }
 
   return 'pending';
+}
+
+function walletAvailable() {
+  return typeof window.ethereum !== 'undefined';
 }
 
 function shortenAddress(address) {

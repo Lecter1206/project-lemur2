@@ -16,7 +16,6 @@ const PORT = process.env.PORT || 3000;
 const GEMINI_API_KEY = process.env.GEMINI_API_KEY;
 const GEMINI_MODEL = process.env.GEMINI_MODEL || 'gemini-flash-lite-latest';
 const HMAC_SECRET = process.env.HMAC_SECRET || 'demo-secret-key-change-me';
-const REWARD_PER_TASK = 10;
 
 if (!GEMINI_API_KEY) {
   console.error('Warning: GEMINI_API_KEY is not set in .env');
@@ -85,6 +84,79 @@ function delay(ms) {
   return new Promise(resolve => setTimeout(resolve, ms));
 }
 
+function clamp(value, min, max) {
+  return Math.min(max, Math.max(min, value));
+}
+
+function tokenize(text) {
+  return (text.toLowerCase().match(/[a-z0-9]+/g) || []).filter(Boolean);
+}
+
+function analyzePrompt(prompt) {
+  const words = tokenize(prompt);
+  const uniqueWords = new Set(words);
+  const keywordPool = [
+    'ai',
+    'model',
+    'prompt',
+    'p2p',
+    'node',
+    'worker',
+    'proof',
+    'reward',
+    'staking',
+    'validator',
+    'blockchain',
+    'contract',
+    'distributed',
+    'network',
+    'inference',
+    'gpu',
+    'latency',
+    'ledger'
+  ];
+
+  const keywordHits = keywordPool.filter(keyword => prompt.toLowerCase().includes(keyword)).length;
+  return {
+    wordCount: words.length,
+    uniqueCount: uniqueWords.size,
+    keywordHits,
+    promptLength: prompt.length
+  };
+}
+
+function calculateReward(prompt, content, judgment, engineMode) {
+  if (!judgment.reward) {
+    return 0;
+  }
+
+  const promptStats = analyzePrompt(prompt);
+  const responseWords = tokenize(content);
+  const responseUniqueCount = new Set(responseWords).size;
+  const score = clamp(Number(judgment.score) || 5, 1, 10);
+
+  const scorePoints = score;
+  const promptDepthPoints = Math.min(6, Math.floor(promptStats.wordCount / 7));
+  const promptVarietyPoints = Math.min(4, Math.floor(promptStats.uniqueCount / 6));
+  const keywordPoints = Math.min(5, promptStats.keywordHits);
+  const responseDepthPoints = Math.min(5, Math.floor(content.length / 180));
+  const responseVarietyPoints = Math.min(4, Math.floor(responseUniqueCount / 20));
+  const enginePoints = engineMode === 'gemini' ? 2 : 0;
+
+  return clamp(
+    3 +
+      scorePoints +
+      promptDepthPoints +
+      promptVarietyPoints +
+      keywordPoints +
+      responseDepthPoints +
+      responseVarietyPoints +
+      enginePoints,
+    4,
+    32
+  );
+}
+
 function updateTaskStatus(taskId, status, extraData = {}) {
   const task = tasks.get(taskId);
   if (!task) {
@@ -127,12 +199,13 @@ Output format:
 
 function runLocalDemoInference(prompt) {
   const preview = prompt.length > 220 ? `${prompt.slice(0, 220)}...` : prompt;
-  const wordCount = prompt.trim().split(/\s+/).filter(Boolean).length;
-  const reward = wordCount >= 4;
-  const score = reward ? Math.min(10, Math.max(7, Math.round(wordCount / 3))) : 4;
+  const promptStats = analyzePrompt(prompt);
+  const reward = promptStats.wordCount >= 5 && promptStats.uniqueCount >= 4;
+  const scoreBase = 3 + Math.floor(promptStats.wordCount / 5) + promptStats.keywordHits;
+  const score = clamp(scoreBase, 2, 10);
   const reason = reward
-    ? 'Prompt looks meaningful enough for the demo reward policy.'
-    : 'Prompt is too short for a reward in demo mode.';
+    ? `Signal looks solid: ${promptStats.wordCount} words, ${promptStats.uniqueCount} unique terms, ${promptStats.keywordHits} protocol keywords.`
+    : 'Prompt signal is too weak. Use a more specific request to earn a reward.';
 
   const content = [
     'Local demo inference engine response',
@@ -147,7 +220,9 @@ function runLocalDemoInference(prompt) {
     '',
     'Project note:',
     'This build demonstrates the product narrative of a decentralized AI inference grid.',
-    'Real P2P node discovery and real on-chain settlement are planned as the next stage.'
+    'Real P2P node discovery and real on-chain settlement are planned as the next stage.',
+    '',
+    `Prompt analytics: ${promptStats.wordCount} words / ${promptStats.uniqueCount} unique / ${promptStats.keywordHits} keyword matches.`
   ].join('\n');
 
   return `${content}\n---JUDGMENT---\n${JSON.stringify({ score, reward, reason }, null, 2)}`;
@@ -179,12 +254,12 @@ function parseInferenceResponse(fullText) {
   const parts = fullText.split('---JUDGMENT---');
   if (parts.length < 2) {
     return {
-      content: fullText.trim(),
+      content: fullText.trim().replace(/^\[answer\]\s*/i, ''),
       judgment: { score: 5, reward: true, reason: 'Model returned an unexpected format.' }
     };
   }
 
-  const content = parts[0].trim();
+  const content = parts[0].trim().replace(/^\[answer\]\s*/i, '');
   const jsonStr = parts[1].replace(/```json/g, '').replace(/```/g, '').trim();
 
   try {
@@ -225,12 +300,13 @@ async function processTask(taskId, prompt) {
 
     await delay(300);
     if (judgment.reward) {
+      const rewardAmount = calculateReward(prompt, content, judgment, engineMode);
       const ledger = readLedger();
       const tx = {
         txHash: generateTxHash({ taskId, result: content.substring(0, 100), workerId }),
         timestamp: Date.now(),
         promptHash: hashPrompt(prompt),
-        reward: REWARD_PER_TASK,
+        reward: rewardAmount,
         status: 'confirmed',
         workerId,
         taskId,
@@ -238,7 +314,7 @@ async function processTask(taskId, prompt) {
       };
 
       ledger.transactions.push(tx);
-      ledger.balance += REWARD_PER_TASK;
+      ledger.balance += rewardAmount;
       writeLedger(ledger);
 
       updateTaskStatus(taskId, 'reward_minted', { tx });
