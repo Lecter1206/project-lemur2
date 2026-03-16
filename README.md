@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="./public/lemur-mark.svg" alt="Project Lemur logo" width="92">
+  <img src="./public/lemur-mark.svg" alt="Project Lemur logo" width="276">
 </p>
 
 <h1 align="center">PROJECT LEMUR / NeuralP2P</h1>
@@ -28,6 +28,10 @@ PROJECT LEMUR frames a diploma-scale idea as a real product concept:
 - the UI visualizes the full sequence end-to-end
 
 This repository is still a prototype. It does **not** claim to implement full peer discovery or real blockchain settlement yet. The current value is a strong demo, clean narrative, and a clear path toward a future DePIN / DeAI system.
+
+In the intended next-stage architecture, stronger PCs run local AI models as worker nodes, while weaker PCs or game clients offload heavy inference requests to them and receive the finished result back.
+
+Коротко українською: потужні ПК у мережі можуть виконувати AI-обчислення для слабших пристроїв, щоб доступ до ШІ був у всіх, а власники таких вузлів отримували токени як винагороду за надані ресурси.
 
 ## Quick links
 
