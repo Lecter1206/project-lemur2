@@ -1,32 +1,94 @@
-# PROJECT LEMUR / NeuralP2P Demo
+<p align="center">
+  <img src="./public/lemur-mark.svg" alt="Project Lemur logo" width="92">
+</p>
 
-Presentation-oriented prototype of a decentralized AI inference grid with:
+<h1 align="center">PROJECT LEMUR / NeuralP2P</h1>
 
-- client-side task submission
-- simulated worker-node execution
-- proof verification via HMAC
-- local reward ledger
-- MetaMask or safe demo identity flow
+<p align="center">
+  Presentation-ready prototype of a decentralized AI inference grid with dynamic rewards,
+  wallet or demo identity flow, and a local proof ledger.
+</p>
 
-Important: this is still a prototype. The current version does **not** implement real P2P networking or a real blockchain. Those layers are represented as a demo workflow so the architecture and product idea can be shown clearly.
+<p align="center">
+  <img src="https://img.shields.io/badge/status-prototype-11213d?style=for-the-badge" alt="status prototype">
+  <img src="https://img.shields.io/badge/node.js-20+-2f63ff?style=for-the-badge&logo=node.js&logoColor=white" alt="node">
+  <img src="https://img.shields.io/badge/express-4.x-1f9d99?style=for-the-badge&logo=express&logoColor=white" alt="express">
+  <img src="https://img.shields.io/badge/inference-gemini%20or%20local%20demo-ffb85c?style=for-the-badge" alt="inference">
+  <img src="https://img.shields.io/badge/rewards-dynamic-1e9f65?style=for-the-badge" alt="dynamic rewards">
+</p>
 
-## What the project demonstrates
+## Overview
 
-1. A user submits an AI inference request from the web UI.
-2. A simulated worker node accepts the task.
-3. The backend performs inference using Gemini if configured.
-4. If Gemini is not configured or fails, the server switches to a local demo inference engine.
-5. The result is verified with an HMAC proof and written to a local ledger.
-6. The frontend visualizes the pipeline, status changes, and reward events.
+PROJECT LEMUR frames a diploma-scale idea as a real product concept:
 
-## Tech stack
+- the client submits a prompt
+- a worker node executes inference
+- the result is verified
+- a reward is minted into the ledger
+- the UI visualizes the full sequence end-to-end
 
-- Node.js
-- Express
-- Vanilla HTML/CSS/JS
-- Google Gemini API (optional runtime engine)
+This repository is still a prototype. It does **not** claim to implement full peer discovery or real blockchain settlement yet. The current value is a strong demo, clean narrative, and a clear path toward a future DePIN / DeAI system.
 
-## Quick start
+## Quick links
+
+- Live app entry: `http://localhost:3000`
+- Ukrainian concept note: [`docs/poyasnyuvalna-zapyska-uk.md`](./docs/poyasnyuvalna-zapyska-uk.md)
+- Frontend shell: [`public/index.html`](./public/index.html)
+- Styling: [`public/styles.css`](./public/styles.css)
+- Frontend logic: [`public/app.js`](./public/app.js)
+- Backend pipeline: [`server.js`](./server.js)
+
+## What the demo shows
+
+| Layer | What it does now |
+| --- | --- |
+| Client UI | Submits prompts, shows telemetry, logs, result, and reward activity |
+| Worker simulation | Accepts tasks and runs inference via Gemini or a local fallback |
+| Verification | Generates an HMAC proof as a simplified proof layer |
+| Rewards | Mints dynamic token rewards instead of a fixed payout |
+| Ledger | Stores recent reward transactions in a local JSON ledger |
+| Identity | Supports MetaMask or a safe built-in demo identity |
+
+## Why this repo is useful
+
+- It is much easier to present than a raw code prototype.
+- It demonstrates both product thinking and system architecture.
+- It can run even without Gemini API because a local demo engine exists.
+- It does not depend on MetaMask for a presentation because demo identity is built in.
+- It already supports variable rewards, so token logic looks more believable.
+
+## Dynamic reward logic
+
+Rewards are no longer fixed per request.
+
+The backend now adjusts payout from:
+
+- prompt complexity
+- keyword relevance
+- prompt length and variety
+- model score
+- response depth
+- engine mode
+
+That means a weak prompt may receive no reward, while a rich technical prompt can mint a significantly higher amount.
+
+## Project structure
+
+```text
+PROJECTLEMUR/
+├── public/
+│   ├── app.js
+│   ├── index.html
+│   ├── lemur-mark.svg
+│   └── styles.css
+├── docs/
+│   └── poyasnyuvalna-zapyska-uk.md
+├── server.js
+├── package.json
+└── README.md
+```
+
+## Run locally
 
 ### 1. Install dependencies
 
@@ -34,15 +96,13 @@ Important: this is still a prototype. The current version does **not** implement
 npm install
 ```
 
-### 2. Configure environment
-
-Copy the example file:
+### 2. Create `.env`
 
 ```bash
 copy .env.example .env
 ```
 
-Then edit `.env` if you want real Gemini responses:
+Example:
 
 ```env
 GEMINI_API_KEY=your_gemini_api_key_here
@@ -51,9 +111,9 @@ HMAC_SECRET=change-me
 PORT=3000
 ```
 
-If `GEMINI_API_KEY` is missing, the app still runs in local demo mode.
+If `GEMINI_API_KEY` is missing, the project still runs in local demo mode.
 
-### 3. Run the app
+### 3. Start the app
 
 ```bash
 npm run dev
@@ -67,10 +127,11 @@ http://localhost:3000
 
 ## Demo flow
 
-- Activate `Demo ID` if you do not want to use MetaMask during a presentation.
-- Or connect MetaMask if you want a wallet-based interaction flow.
-- Enter a prompt and run the demo sequence.
-- Watch the pipeline status, worker assignment, proof generation, and reward transaction log.
+1. Activate `Demo identity` or connect `MetaMask`.
+2. Enter a prompt or use a preset.
+3. Run live inference.
+4. Watch the telemetry move through worker, proof, and reward states.
+5. Read the reward amount in the ledger panel.
 
 ## API endpoints
 
@@ -82,26 +143,16 @@ http://localhost:3000
 | `GET` | `/api/stats` | Read dashboard metrics |
 | `GET` | `/api/balance` | Read total reward balance |
 
-## Architecture status
+## Next stage roadmap
 
-### Implemented in this repo
-
-- Presentation UI
-- Task pipeline simulation
-- AI inference integration
-- Reward ledger
-- Verification proof
-
-### Planned next stage
-
-- Real P2P node discovery
-- Distributed worker execution
-- Staking and reputation
-- Blockchain settlement
-- Proof-of-inference validators
+- real peer discovery with libp2p or DHT
+- distributed worker execution
+- validator logic and staking
+- blockchain bridge and settlement
+- proof-of-inference model
 
 ## Notes
 
-- `data/ledger.json` is local-only storage for the demo.
+- `data/ledger.json` is local-only demo storage.
 - `node_modules/` and `.env` should not be committed.
-- This project is suitable for a diploma presentation, landing-style showcase, or product concept demo.
+- The repo is designed to look good on GitHub and to be easy to present live.
