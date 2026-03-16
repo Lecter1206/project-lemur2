@@ -1,0 +1,18 @@
+{
+  "name": "ai-inference-grid-demo",
+  "version": "1.0.0",
+  "description": "Demo prototype: AI inference grid with simulated rewards and ledger",
+  "main": "server.js",
+  "scripts": {
+    "dev": "node server.js",
+    "start": "node server.js"
+  },
+  "keywords": ["ai", "inference", "demo", "rewards"],
+  "author": "",
+  "license": "MIT",
+  "dependencies": {
+    "express": "^4.18.2",
+    "dotenv": "^16.3.1",
+    "@google/generative-ai": "^0.21.0"
+  }
+}
